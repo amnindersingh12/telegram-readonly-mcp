@@ -36,6 +36,14 @@ class Conf(unittest.TestCase):
         os.unlink(f.name)
         self.assertEqual((os.environ["TGT_A"], os.environ["TGT_B"], os.environ["TGT_C"]), ("quoted", "plain=x", "old"))
 
+    def test_session_path_uses_data_dir(self):
+        os.environ.pop("TG_DATA_DIR", None)
+        self.assertEqual(tgconf.session_path(), os.path.join(tgconf.HERE, "tg"))
+        os.environ["TG_DATA_DIR"] = "/data"
+        self.assertEqual(tgconf.session_path(), "/data/tg")
+        self.assertEqual(tgconf.session_file(), "/data/tg.session")
+        os.environ.pop("TG_DATA_DIR")
+
 
 if __name__ == "__main__":
     unittest.main()

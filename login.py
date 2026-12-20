@@ -14,10 +14,10 @@ creds = tgconf.api_credentials()
 if not creds:
     sys.exit("Fill TG_API_ID and TG_API_HASH in .env first (from https://my.telegram.org > API development tools)")
 
-with TelegramClient(tgconf.SESSION, creds[0], creds[1], receive_updates=False) as c:
+with TelegramClient(tgconf.session_path(), creds[0], creds[1], receive_updates=False) as c:
     c.start(phone=lambda: input("Phone number (international format, e.g. +91...): "),
             password=lambda: getpass.getpass("2FA password (hidden; Enter if none): "))
     me = c.get_me()
     print(f"Logged in as {me.first_name or ''} (id {me.id}).")
-os.chmod(tgconf.SESSION_FILE, 0o600)
-print(f"Session saved: {tgconf.SESSION_FILE} (mode 600). Now: sudo systemctl restart tg-mcp")
+os.chmod(tgconf.session_file(), 0o600)
+print(f"Session saved: {tgconf.session_file()} (mode 600). Restart the server to use it.")

@@ -2,8 +2,15 @@
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SESSION = os.path.join(HERE, "tg")  # Telethon adds ".session"
-SESSION_FILE = SESSION + ".session"
+
+
+def session_path():
+    """Telethon session path without ".session"; lives in TG_DATA_DIR (e.g. a Docker volume) or next to the code."""
+    return os.path.join(os.environ.get("TG_DATA_DIR") or HERE, "tg")
+
+
+def session_file():
+    return session_path() + ".session"
 
 
 def load_env(path=os.path.join(HERE, ".env")):

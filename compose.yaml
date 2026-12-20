@@ -1,0 +1,26 @@
+# Remote setup: the MCP server plus a Cloudflare quick tunnel, no open ports.
+#   cp env.example .env && nano .env              # API id/hash, TG_ALLOWED, TG_MCP_SECRET
+#   docker compose run --rm -it tg-mcp python login.py   # one-time Telegram login
+#   docker compose up -d
+#   docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+services:
+  tg-mcp:
+    image: ghcr.io/amnindersingh12/telegram-readonly-mcp:latest
+    build: .
+    env_file: .env
+    environment:
+      TG_MCP_HOST: 127.0.0.1   # only reachable by the tunnel container, which shares this network namespace
+    volumes:
+      - tgdata:/data
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://127.0.0.1:8787
+    network_mode: service:tg-mcp
+    depends_on:
+      - tg-mcp
+    restart: unless-stopped
+
+volumes:
+  tgdata:

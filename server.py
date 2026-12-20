@@ -1,4 +1,7 @@
-"""Read-only Telegram MCP connector (Streamable HTTP on 127.0.0.1:8787, path /<TG_MCP_SECRET>/mcp).
+"""Read-only Telegram MCP connector.
+
+Default: Streamable HTTP on 127.0.0.1:8787 at /<TG_MCP_SECRET>/mcp (for Claude custom connectors via a tunnel).
+TG_MCP_TRANSPORT=stdio: speak MCP over stdin/stdout instead (Claude Desktop / Claude Code / Docker -i).
 
 Only reads: lists chats, reads and searches messages in chats allowed by TG_ALLOWED. Never sends,
 edits, deletes, joins or marks anything as read.
@@ -60,10 +63,10 @@ async def client():
         creds = tgconf.api_credentials()
         if not creds:
             raise RuntimeError("Not configured: fill TG_API_ID and TG_API_HASH in .env, then restart")
-        if not os.path.exists(tgconf.SESSION_FILE):  # don't let Telethon create an empty session
+        if not os.path.exists(tgconf.session_file()):  # don't let Telethon create an empty session
             raise RuntimeError("Not logged in: run login.py once, then restart")
         # flood_sleep_threshold: if Telegram says "wait N s" (N <= 120), wait instead of retrying or failing
-        c = TelegramClient(tgconf.SESSION, creds[0], creds[1], receive_updates=False, flood_sleep_threshold=120)
+        c = TelegramClient(tgconf.session_path(), creds[0], creds[1], receive_updates=False, flood_sleep_threshold=120)
         await c.connect()
         if not await c.is_user_authorized():
             await c.disconnect()
@@ -161,6 +164,12 @@ async def search_messages(query: str, chat: str = "", limit: int = 30) -> list[d
 
 
 def main():
+    transport = os.environ.get("TG_MCP_TRANSPORT", "http").strip().lower()
+    if transport == "stdio":
+        mcp.run("stdio")
+        return
+    if transport != "http":
+        sys.exit("TG_MCP_TRANSPORT must be http or stdio")
     if len(SECRET) < 32:
         sys.exit("TG_MCP_SECRET missing or too short (need 32+ chars); see README")
     if HOST not in ("127.0.0.1", "localhost", "::1"):
