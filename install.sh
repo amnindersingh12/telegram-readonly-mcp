@@ -14,8 +14,10 @@ RUN_USER=$(id -un)
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+has_tty() { (exec </dev/tty) 2>/dev/null; }
 ask() { # ask VAR "prompt" [secret]
   local __v
+  has_tty || die "no terminal for prompts: preset TG_API_ID, TG_API_HASH, TG_ALLOWED (and SKIP_LOGIN=1)"
   if [ -n "${3:-}" ]; then read -r -s -p "$2" __v </dev/tty; echo >/dev/tty; else read -r -p "$2" __v </dev/tty; fi
   printf -v "$1" '%s' "$__v"
 }
@@ -46,7 +48,7 @@ say "Python environment"
 if [ ! -f .env ]; then
   say "Configuration (.env, mode 600)"
   api_id=${TG_API_ID:-}; api_hash=${TG_API_HASH:-}; allowed=${TG_ALLOWED-__ask__}
-  echo "Get your API ID and hash at https://my.telegram.org > API development tools." >/dev/tty
+  echo "Get your API ID and hash at https://my.telegram.org > API development tools." >&2
   while ! [[ "$api_id" =~ ^[0-9]+$ ]]; do ask api_id "TG_API_ID (numbers): "; done
   while [ -z "$api_hash" ]; do ask api_hash "TG_API_HASH (hidden): " secret; done
   [ "$allowed" != "__ask__" ] || ask allowed "Chats Claude may read (* = all, or e.g. @channel,-1001234567890): "
@@ -66,6 +68,7 @@ elif [ "${SKIP_LOGIN:-}" = 1 ]; then
   say "Skipping Telegram login (SKIP_LOGIN=1): run '.venv/bin/python login.py' later, then restart $SERVICE_NAME"
 else
   say "Telegram login (phone number, code, 2FA password)"
+  has_tty || die "no terminal for the Telegram login: run '.venv/bin/python login.py' yourself, then re-run this script"
   .venv/bin/python login.py </dev/tty
 fi
 
