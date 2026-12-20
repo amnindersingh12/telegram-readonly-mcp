@@ -1,44 +1,160 @@
-# Telegram read-only MCP connector for Claude
+# Telegram read-only MCP for Claude
 
-Let Claude **read** your own Telegram: list your chats, read messages, and search. It never sends, edits,
-deletes, joins, or marks anything as read. Each person runs their own copy with their own Telegram account.
+[![CI](https://github.com/amnindersingh12/telegram-readonly-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/amnindersingh12/telegram-readonly-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](requirements.txt)
+[![Docker image](https://img.shields.io/badge/ghcr.io-image-2496ED?logo=docker&logoColor=white)](https://github.com/amnindersingh12/telegram-readonly-mcp/pkgs/container/telegram-readonly-mcp)
+[![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 
-- Tools: `list_chats`, `read_messages(chat, limit, before_id)`, `search_messages(query, chat?, limit)`.
-- Only chats you list in `TG_ALLOWED` are visible (empty = nothing).
-- Listens on `127.0.0.1:8787` only; you reach it over HTTPS through a Cloudflare tunnel (no open firewall ports).
-- Auth is a long random secret in the URL path: `https://HOST/<TG_MCP_SECRET>/mcp`. Treat that URL like a password.
-- Account safety: at most 1 Telegram request per second, waits when Telegram asks it to (FloodWait),
-  and caches your chat list for 5 minutes, so normal use stays far below Telegram's limits.
+**Ask Claude about your Telegram.** List your chats, read what's new, search old messages. It can only read:
+it never sends, edits, deletes, joins, or marks anything as read. You run your own copy with your own account.
 
-Stack: Python 3.10+, [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 2.x (Streamable HTTP),
-[Telethon](https://github.com/LonamiWebs/Telethon). Tested on Ubuntu 24.04.
+<p align="center"><img src="docs/demo.svg" alt="Claude summarizing Telegram channels (illustration with sample data)" width="720"></p>
 
-## 1. Install
+## What you can ask
+
+- *"Summarize my unread exam-prep channels from this week."*
+- *"Find job posts for freshers in Bangalore in my job channels from the last 3 days."*
+- *"What did @someone say about the meeting time?"*
+- *"Search all my chats for the Wi-Fi password my landlord sent."*
+- *"Which of my channels post the most, and which ones could I mute?"*
+
+## Features
+
+- **Read-only by design.** Three tools, all marked `readOnlyHint`: `list_chats`, `read_messages`, `search_messages`.
+- **Allowlist.** Only chats in `TG_ALLOWED` are visible (`*` for all). Empty means nothing.
+- **Account-safe.** At most 1 Telegram request per second, honors Telegram's FloodWait, caches the chat list for 5 minutes.
+- **Two ways to connect.** Streamable HTTP for Claude's custom connectors (claude.ai, mobile, desktop), or stdio for
+  Claude Desktop and Claude Code on your own computer.
+- **Small and auditable.** About 200 lines of Python on the official [MCP SDK](https://github.com/modelcontextprotocol/python-sdk)
+  and [Telethon](https://github.com/LonamiWebs/Telethon). Runs as an unprivileged user; no open ports.
+
+## Before you start
+
+Get your own **API ID and API hash** at [my.telegram.org](https://my.telegram.org) > *API development tools*
+(any app name works). The connector logs in as **you**, like a new device: bots can't read your chats.
+
+## Option 1: one command on a Linux server (for claude.ai custom connectors)
+
+On Ubuntu/Debian with systemd, as your normal user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/amnindersingh12/telegram-readonly-mcp/main/install.sh | bash
+```
+
+It installs to `/opt/tg-mcp`, asks for your API ID, hash and allowed chats, runs the Telegram login (phone number,
+code, 2FA password), creates the systemd service and a free Cloudflare quick tunnel, tests everything, and prints:
+
+```
+==> Connector URL (keep it private, it gives read access to your Telegram):
+    https://<random-name>.trycloudflare.com/<secret>/mcp
+```
+
+Add it in Claude: **Settings > Connectors > Add custom connector**. Re-running the script is safe: it keeps your
+`.env` and session.
+
+## Option 2: Docker Compose (server + tunnel)
+
+```bash
+git clone https://github.com/amnindersingh12/telegram-readonly-mcp && cd telegram-readonly-mcp
+cp env.example .env && chmod 600 .env
+python3 -c "import secrets;print(secrets.token_urlsafe(32))"   # paste into TG_MCP_SECRET
+nano .env                                                      # TG_API_ID, TG_API_HASH, TG_ALLOWED
+docker compose run --rm -it tg-mcp python login.py              # one-time Telegram login
+docker compose up -d
+docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+```
+
+Your connector URL is `https://<that host>/<TG_MCP_SECRET>/mcp`.
+
+## Option 3: Claude Desktop or Claude Code on your computer (stdio, no tunnel)
+
+Log in once (the session is stored in the `tg-mcp-data` Docker volume):
+
+```bash
+docker run -it --rm -v tg-mcp-data:/data -e TG_API_ID=12345 -e TG_API_HASH=your_hash \
+  ghcr.io/amnindersingh12/telegram-readonly-mcp:latest python login.py
+```
+
+**Claude Code:**
+
+```bash
+claude mcp add telegram -e TG_API_ID=12345 -e TG_API_HASH=your_hash -e TG_ALLOWED='*' -- \
+  docker run -i --rm -v tg-mcp-data:/data -e TG_MCP_TRANSPORT=stdio -e TG_API_ID -e TG_API_HASH -e TG_ALLOWED \
+  ghcr.io/amnindersingh12/telegram-readonly-mcp:latest
+```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "telegram": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-v", "tg-mcp-data:/data", "-e", "TG_MCP_TRANSPORT=stdio",
+               "-e", "TG_API_ID", "-e", "TG_API_HASH", "-e", "TG_ALLOWED",
+               "ghcr.io/amnindersingh12/telegram-readonly-mcp:latest"],
+      "env": { "TG_API_ID": "12345", "TG_API_HASH": "your_hash", "TG_ALLOWED": "*" }
+    }
+  }
+}
+```
+
+Without Docker: clone the repo, `pip install -r requirements.txt`, run `python login.py`, then use
+`python server.py` as the command with `TG_MCP_TRANSPORT=stdio` in `env`.
+
+## Configuration
+
+| Variable | Meaning |
+|---|---|
+| `TG_API_ID`, `TG_API_HASH` | Your app credentials from my.telegram.org |
+| `TG_ALLOWED` | Readable chats: comma-separated chat ids (`-1001234567890`), `@usernames`, or `*` |
+| `TG_MCP_SECRET` | HTTP mode: random secret in the URL path (32+ chars) |
+| `TG_MCP_TRANSPORT` | `http` (default) or `stdio` |
+| `TG_MCP_HOST`, `TG_MCP_PORT` | HTTP listen address, loopback only (default `127.0.0.1:8787`) |
+| `TG_DATA_DIR` | Where `tg.session` lives (default: next to the code; `/data` in Docker) |
+
+## Tools
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_chats` | `limit` (≤100) | id, name, type, @username, unread count |
+| `read_messages` | `chat` (id, @username or exact name), `limit`, `before_id` | newest-first messages: date, sender, text, media type |
+| `search_messages` | `query`, optional `chat`, `limit` | matching messages, across all allowed chats if `chat` is empty |
+
+## Security
+
+- `tg.session` is a full login to your Telegram account. It is created with mode 600 and is git-ignored.
+  Never share it. Revoke it any time in Telegram > Settings > Devices.
+- In HTTP mode the URL secret is the only credential: treat the connector URL like a password. Request paths are
+  not logged. If the URL leaks, set a new `TG_MCP_SECRET` and restart.
+- The server refuses to listen on anything but loopback; public access goes through the tunnel only.
+- Use it for your own account and within Telegram's Terms of Service.
+
+## Notes
+
+- A quick-tunnel hostname changes whenever the tunnel restarts (including reboots). Get the new one with
+  `journalctl -u tg-mcp-tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1` and update Claude.
+  For a permanent URL, use a [named tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+  on your own domain.
+- HTTP mode answers with plain JSON (no SSE) because quick tunnels don't support server-sent events.
+- Logs: `journalctl -u tg-mcp -f`. Restart after changing `.env`: `sudo systemctl restart tg-mcp`.
+
+## Manual install (systemd)
+
+<details>
+<summary>Step by step, without the installer</summary>
+
 ```bash
 sudo git clone https://github.com/amnindersingh12/telegram-readonly-mcp /opt/tg-mcp
 sudo chown -R "$USER": /opt/tg-mcp && cd /opt/tg-mcp
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-```
-
-## 2. Configure
-```bash
-cp env.example .env && chmod 600 .env
-python3 -c "import secrets;print(secrets.token_urlsafe(32))"   # paste into TG_MCP_SECRET
-nano .env
-```
-- `TG_API_ID` / `TG_API_HASH`: create an app at https://my.telegram.org > API development tools.
-- `TG_ALLOWED`: comma-separated chat ids (e.g. `-1001234567890`), `@usernames`, or `*` for every chat.
-
-## 3. Log in to Telegram (once, in your own terminal)
-```bash
+cp env.example .env && chmod 600 .env && nano .env
 .venv/bin/python login.py
 ```
-It asks for your phone number, the code Telegram sends you, and your 2FA password (hidden). It writes
-`tg.session` (mode 600). **That file is a full login to your account: never share or commit it.**
-You can revoke it any time in Telegram > Settings > Devices.
 
-## 4. Run it as a service (as your normal user, not root)
 `/etc/systemd/system/tg-mcp.service` (replace `youruser`):
+
 ```ini
 [Unit]
 Description=Telegram read-only MCP connector
@@ -62,13 +178,9 @@ ReadWritePaths=/opt/tg-mcp
 [Install]
 WantedBy=multi-user.target
 ```
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now tg-mcp
-```
 
-## 5. HTTPS with a Cloudflare tunnel
-Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), then
-`/etc/systemd/system/tg-mcp-tunnel.service`:
+`/etc/systemd/system/tg-mcp-tunnel.service` (needs [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)):
+
 ```ini
 [Unit]
 Description=Cloudflare quick tunnel for tg-mcp
@@ -84,31 +196,23 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 ```
+
 ```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now tg-mcp-tunnel
-journalctl -u tg-mcp-tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1   # your public host
+sudo systemctl daemon-reload && sudo systemctl enable --now tg-mcp tg-mcp-tunnel
 ```
-A quick-tunnel hostname **changes every time the tunnel restarts** (reboots too); update the URL in Claude
-when it does. For a permanent hostname, use a named tunnel on a domain in your Cloudflare account.
-The server replies with plain JSON (no SSE) because quick tunnels don't support server-sent events.
-A new hostname can take ~30 s to resolve in DNS.
+</details>
 
-## 6. Test, then add to Claude
+## Development
+
 ```bash
-SECRET=...   # from .env
-curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' \
-  -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
-  http://127.0.0.1:8787/$SECRET/mcp        # expect 200; then the same against https://HOST/$SECRET/mcp
+pip install -r requirements.txt
+python -m unittest test_tgconf     # config + allowlist
+python smoke_test.py               # starts the server in HTTP and stdio mode, no Telegram account needed
 ```
-In Claude: **Settings > Connectors > Add custom connector** > `https://HOST/<SECRET>/mcp`.
 
-## Operate
-- Restart after editing `.env` or logging in again: `sudo systemctl restart tg-mcp`
-- Logs: `journalctl -u tg-mcp -f` and `journalctl -u tg-mcp-tunnel -f` (request paths are not logged, so the secret stays out of logs)
-- If your URL leaks: set a new `TG_MCP_SECRET`, restart, update the connector in Claude.
-- Tests: `python3 -m unittest test_tgconf`
+Releases: create a GitHub release `vX.Y.Z` (matching `version` in `server.json`). CI builds the multi-arch image
+to GHCR and publishes the entry to the [MCP Registry](https://registry.modelcontextprotocol.io).
 
-## Notes
-- This logs in as **you** (a user session, like a new device), not as a bot: bots can't read your chats.
-- Use it for your own account only, and follow Telegram's Terms of Service.
+## License
+
+[MIT](LICENSE)

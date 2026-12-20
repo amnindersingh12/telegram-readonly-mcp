@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m unittest -v test_tgconf
+      - name: Smoke test (HTTP + stdio, no Telegram account needed)
+        run: python smoke_test.py
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: shellcheck install.sh
+        run: shellcheck install.sh
+      - name: server.json is valid JSON
+        run: python3 -c "import json; json.load(open('server.json'))"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t tg-mcp:ci .
+      - name: Container answers MCP initialize over stdio
+        run: |
+          out=$( (printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; sleep 5) \
+            | timeout 30 docker run --rm -i -e TG_MCP_TRANSPORT=stdio tg-mcp:ci || true)
+          echo "$out"
+          echo "$out" | grep -q '"telegram-readonly"'

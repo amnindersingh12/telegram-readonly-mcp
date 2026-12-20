@@ -1,0 +1,53 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.amnindersingh12/telegram-readonly-mcp",
+  "title": "Telegram (read-only)",
+  "description": "Read-only access to your own Telegram: list chats, read and search messages.",
+  "repository": {
+    "url": "https://github.com/amnindersingh12/telegram-readonly-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/amnindersingh12/telegram-readonly-mcp",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/amnindersingh12/telegram-readonly-mcp:0.1.0",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-v",
+          "value": "tg-mcp-data:/data",
+          "description": "Volume holding the Telegram session created by login.py (see README)"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "TG_MCP_TRANSPORT",
+          "description": "Must be stdio for local MCP clients",
+          "value": "stdio"
+        },
+        {
+          "name": "TG_API_ID",
+          "description": "Your Telegram API ID from https://my.telegram.org",
+          "isRequired": true
+        },
+        {
+          "name": "TG_API_HASH",
+          "description": "Your Telegram API hash from https://my.telegram.org",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "TG_ALLOWED",
+          "description": "Chats the server may read: comma-separated chat ids or @usernames, or * for all",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

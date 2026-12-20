@@ -27,7 +27,7 @@ command -v systemctl >/dev/null || die "systemd is required (or use Docker: see 
 [[ "$PORT" =~ ^[0-9]+$ ]] || die "TG_MCP_PORT must be a number"
 [[ "$SERVICE_NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || die "SERVICE_NAME may only contain letters, digits, - and _"
 for c in git python3 curl sudo; do command -v "$c" >/dev/null || die "missing $c (sudo apt install $c)"; done
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || die "Python 3.10+ required"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11+ required"
 python3 -c 'import ensurepip' 2>/dev/null || die "python3-venv missing (sudo apt install python3-venv)"
 
 say "Code -> $INSTALL_DIR"
