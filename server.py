@@ -21,8 +21,18 @@ import tgconf
 
 tgconf.load_env()
 os.umask(0o077)  # session journal files stay private
-# Access logs would write the request path, which contains the secret, to the journal: drop them.
-logging.getLogger("uvicorn.access").addFilter(lambda record: False)
+
+
+class _RedactSecret(logging.Filter):
+    """Keep access logs (useful for debugging connections) but never write the secret path."""
+    def filter(self, record):
+        secret = os.environ.get("TG_MCP_SECRET", "")
+        if secret and isinstance(record.args, tuple):
+            record.args = tuple(a.replace(secret, "<secret>") if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactSecret())
 
 SECRET = os.environ.get("TG_MCP_SECRET", "")
 HOST = os.environ.get("TG_MCP_HOST", "127.0.0.1")
